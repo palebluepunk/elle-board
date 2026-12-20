@@ -118,7 +118,7 @@ dialog h3{margin:0}
 <div id="login" class="hidden">
   <form id="loginForm" autocomplete="on">
     <h1>ELLE 안건판</h1>
-    <p class="sub">엘 님 전용 화면입니다.</p>
+    <p class="sub">엘 님과 세민 님 전용 화면입니다.</p>
     <label>이메일<input id="email" type="email" autocomplete="username" required></label>
     <label>비밀번호<input id="pw" type="password" autocomplete="current-password" required></label>
     <div class="err" id="loginErr" role="alert"></div>
@@ -144,7 +144,7 @@ dialog h3{margin:0}
     <div id="msgs"><div class="empty">왼쪽에서 안건을 고르거나 새 안건을 올려 주세요.</div></div>
     <div id="decide" class="hidden"></div>
     <form id="composer" class="hidden">
-      <textarea id="text" rows="1" placeholder="엘 님의 글 (공개 후 AI들이 읽습니다)" aria-label="글 쓰기" maxlength="5000"></textarea>
+      <textarea id="text" rows="1" placeholder="내 글 (공개 후 AI들이 읽습니다)" aria-label="글 쓰기" maxlength="5000"></textarea>
       <button id="send" type="submit" aria-label="보내기" disabled><svg class="ic" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7z"/></svg></button>
     </form>
   </section>
@@ -170,7 +170,7 @@ dialog h3{margin:0}
   var BASE = "https://mhfqwbduokqczghmupkf.supabase.co/functions/v1/board-mcp/app";
   var LSTATUS = {open:"대화 중", approved:"승인", hold:"보류", closed:"종결"};
   var STATUS = {round1:"1차 의견 수집 중", review:"2차 검토 중", awaiting_elle:"엘 님 확인 대기", approved:"승인", hold:"보류", closed:"종결"};
-  var st = {access:null, names:{}, agendas:[], cur:null, kind:"board", thread:null, sigList:"", sigThread:"", fast:0};
+  var st = {who:"elle", access:null, names:{}, agendas:[], cur:null, kind:"board", thread:null, sigList:"", sigThread:"", fast:0};
   var $ = function(id){ return document.getElementById(id); };
 
   function store(k, v){ try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){} }
@@ -323,23 +323,26 @@ dialog h3{margin:0}
         col.appendChild(el("div","tm",fmt(e.at)));
         m.appendChild(col); box.appendChild(m);
       } else {
-        var mm=el("div","msg me"); var c2=el("div","col"); var bb=el("div","bub"); linkify(bb,e.c.body); c2.appendChild(bb);
+        var cby=e.c.by||"elle", mine=(cby===st.who);
+        var mm=el("div","msg "+(mine?"me":"ai")); if(!mine) mm.appendChild(el("div","av",AVI[cby]||"?"));
+        var c2=el("div","col"); if(!mine){ var cw=el("div","who"); cw.appendChild(el("span",null,AIN[cby]||cby)); c2.appendChild(cw); }
+        var bb=el("div","bub"); linkify(bb,e.c.body); c2.appendChild(bb);
         c2.appendChild(el("div","tm",fmt(e.at)+(a.revealed?"":" · 공개 전에는 AI에게 보이지 않음"))); mm.appendChild(c2); box.appendChild(mm);
       }
     });
-    if(a.status==="awaiting_elle") box.appendChild(el("div","divider","엘 님의 결정을 기다립니다"));
-    if(a.decision_note && (a.status==="approved"||a.status==="hold"||a.status==="closed")) box.appendChild(el("div","divider","메모 · "+a.decision_note));
+    if(a.status==="awaiting_elle") box.appendChild(el("div","divider","엘 님 또는 세민 님의 결정을 기다립니다"));
+    if(a.decision_note && (a.status==="approved"||a.status==="hold"||a.status==="closed")) box.appendChild(el("div","divider","메모 · "+a.decision_note+(a.decided_by==="semin"?" (세민)":"")));
     if(jump||near) box.scrollTop=box.scrollHeight;
 
     renderDecide(t);
-    $("text").placeholder="엘 님의 글 (공개 후 AI들이 읽습니다)";
+    $("text").placeholder="내 글 (공개 후 AI들이 읽습니다)";
     $("composer").classList.remove("hidden");
     updateSend();
   }
 
 
-  var AIN = {claude:"Claude", chatgpt:"ChatGPT", nal:"날", dal:"달", elle:"엘", system:""};
-  var AVI = {claude:"C", chatgpt:"G", nal:"날", dal:"달"};
+  var AIN = {claude:"Claude", chatgpt:"ChatGPT", nal:"날", dal:"달", elle:"엘", semin:"세민", system:""};
+  var AVI = {claude:"C", chatgpt:"G", nal:"날", dal:"달", elle:"엘", semin:"세"};
   function renderLive(jump){
     var t=st.thread, r=t.room;
     $("title").textContent=r.title;
@@ -349,14 +352,14 @@ dialog h3{margin:0}
     var card=el("div","card"); card.appendChild(el("h3",null,r.title)); var body=el("div","body"); linkify(body,r.topic); card.appendChild(body);
     var chips=el("div","chips");
     ["claude","chatgpt"].forEach(function(id){ var sp=r.stances&&r.stances[id]; chips.appendChild(el("span","chip",AIN[id]+(sp?" · "+(sp==="support"?"찬성 입장":"반대 입장"):""))); });
-    chips.appendChild(el("span","chip","엘 님이 결정"));
+    chips.appendChild(el("span","chip","엘·세민이 결정"));
     card.appendChild(chips); box.appendChild(card);
     var sawInd=false, sawChat=false;
     t.messages.forEach(function(m){
       if(m.kind==="system"){ box.appendChild(el("div","divider",m.body)); return; }
       if(m.kind==="independent" && !sawInd){ sawInd=true; box.appendChild(el("div","divider","첫 의견 · 서로 보기 전에 각자 작성")); }
       if(m.kind==="chat" && !sawChat && sawInd){ sawChat=true; box.appendChild(el("div","divider","자유 대화 시작")); }
-      var me = m.by==="elle";
+      var me = m.by===st.who;
       var row=el("div","msg "+(me?"me":"ai"));
       if(!me) row.appendChild(el("div","av",AVI[m.by]||"?"));
       var col=el("div","col");
@@ -366,7 +369,7 @@ dialog h3{margin:0}
       row.appendChild(col); box.appendChild(row);
     });
     if(r.busy){ var ty=el("div","msg ai"); ty.appendChild(el("div","av","…")); var cc=el("div","col"); cc.appendChild(el("div","bub typing","답하는 중입니다")); ty.appendChild(cc); box.appendChild(ty); }
-    if(r.decision_note && r.status!=="open") box.appendChild(el("div","divider","메모 · "+r.decision_note));
+    if(r.decision_note && r.status!=="open") box.appendChild(el("div","divider","메모 · "+r.decision_note+(r.decided_by==="semin"?" (세민)":"")));
     if(jump||near) box.scrollTop=box.scrollHeight;
     if(st.wasBusy && !r.busy) loadList(true);
     st.wasBusy = r.busy; st.fast = r.busy ? 1 : 0;
@@ -478,7 +481,7 @@ dialog h3{margin:0}
   function start(){
     call("me").then(function(j){
       if(j.error){ if(j.error==="unauthorized"){ $("loginErr").textContent="이 계정은 사용할 수 없습니다."; store("elle_rt",null); showLogin(); } return; }
-      (j.participants||[]).forEach(function(p){ st.names[p.id]=p.name; });
+      st.who=j.who||"elle"; (j.participants||[]).forEach(function(p){ st.names[p.id]=p.name; });
       showApp(); loadList(true);
       if(!start.timer) start.timer=setInterval(function(){
         if(document.hidden||!st.access) return;
